@@ -278,19 +278,19 @@ class WhisperCppRecognizer:
         self._get_terms = get_terms
         self._lock = threading.Lock()  # One whisper.cpp context cannot decode in two threads.
         self._last_decode = 0.0
+        self._waking = False
         # The first decode prepares the GPU. Do it now, not during the first recording.
         self._decode_silence()
 
     def _decode_silence(self):
-        warm = self.create_stream()
-        warm.accept_waveform(16000, np.zeros(16000, dtype=np.float32))
-        self.decode_stream(warm)
+        # Whisper invents text for silence and tries again many times. Stop after one token.
+        self._decode(np.zeros(16000, dtype=np.float32), max_tokens=1, temperature_inc=0.0)
 
     def warm_up(self, idle_sec=30):
         """Load an idle model again in the background. Return False if it is not idle."""
         import threading
         import time
-        if self._lock.locked() or time.monotonic() - self._last_decode < idle_sec:
+        if self._waking or self._lock.locked() or time.monotonic() - self._last_decode < idle_sec:
             return False
 
         def run():
@@ -300,7 +300,10 @@ class WhisperCppRecognizer:
                 logger.info(f"Whisper 喚醒完成，耗時: {time.monotonic() - start:.2f} 秒")
             except Exception as e:
                 logger.warning(f"Whisper 喚醒失敗: {e}")
+            finally:
+                self._waking = False
 
+        self._waking = True
         threading.Thread(target=run, daemon=True).start()
         return True
 
@@ -313,13 +316,18 @@ class WhisperCppRecognizer:
         text = "以下是台灣繁體中文的口述"
         return f"{text}，夾雜英文技術詞：{'、'.join(terms)}。" if terms else f"{text}。"
 
-    def decode_stream(self, stream):
+    def _decode(self, samples, max_tokens=0, temperature_inc=0.2):
         import time
         with self._lock:
+            # pywhispercpp keeps parameters between calls, so always set all of them.
             segments = self._model.transcribe(
-                stream.samples, language="zh", initial_prompt=self._prompt())
+                samples, language="zh", initial_prompt=self._prompt(),
+                max_tokens=max_tokens, temperature_inc=temperature_inc)
             self._last_decode = time.monotonic()
-        stream.result.text = "".join(s.text for s in segments).strip()
+        return "".join(s.text for s in segments).strip()
+
+    def decode_stream(self, stream):
+        stream.result.text = self._decode(stream.samples)
 
 
 class SherpaServer:
