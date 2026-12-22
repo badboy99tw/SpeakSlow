@@ -5,8 +5,11 @@ const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** Build the search pattern for one dictionary entry. */
 function entryPattern(original, replacement) {
   // Speech models are not consistent about the space between Chinese and English.
-  const source = escapeRegExp(original)
-    .replace(new RegExp(`([${CJK}])\\s*(?=[A-Za-z])|([A-Za-z])\\s*(?=[${CJK}])`, "g"), "$1$2\\s*");
+  // An English word must match as a full word. Ann -> Anne must not change Annual.
+  const start = /^[A-Za-z0-9]/.test(original) ? "(?<![A-Za-z0-9])" : "";
+  const end = /[A-Za-z0-9]$/.test(original) ? "(?![A-Za-z0-9])" : "";
+  const source = start + escapeRegExp(original)
+    .replace(new RegExp(`([${CJK}])\\s*(?=[A-Za-z])|([A-Za-z])\\s*(?=[${CJK}])`, "g"), "$1$2\\s*") + end;
   // 聲慢 -> 聲聲慢 must not change text that is already 聲聲慢. Match the full word first.
   const contains = replacement.length > original.length
     && replacement.toLowerCase().includes(original.toLowerCase());

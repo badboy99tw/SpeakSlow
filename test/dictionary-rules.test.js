@@ -15,6 +15,11 @@ test("an entry matches with or without a space between Chinese and English", () 
   assert.equal(applyEntries("Spring Boot", entries), "Spring Boot");
 });
 
+test("an English entry changes only a full word", () => {
+  const entries = [entry("Ann", "Anne"), entry("foo", "Foo")];
+  assert.equal(applyEntries("找ann看Annual和food，ANN，foo.", entries), "找Anne看Annual和food，Anne，Foo.");
+});
+
 test("usual entries and special characters still work", () => {
   assert.equal(applyEntries("olama 和 C++", [entry("Olama", "Ollama"), entry("C++", "$& cpp")]), "Ollama 和 $& cpp");
   assert.equal(applyEntries("ollama", [entry("Ollama", "Ollama")]), "Ollama");
