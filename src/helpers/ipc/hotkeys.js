@@ -328,7 +328,7 @@ module.exports = function register(ctx) {
   // 同步真實錄音狀態給 TypeLess（避免快捷鍵切換與滑鼠點擊狀態打架）
   ipcMain.handle("sync-typeless-state", (event, isRecording) => {
     try {
-      if (ctx.typelessManager) {
+      if (ctx.typelessManager && ctx.windowManager?.isRecorderEvent(event)) {
         if (!isRecording && ctx.typelessManager.isActive) ctx.windowManager?.hideTypelessIndicator();
         ctx.typelessManager.syncActiveState(isRecording);
       }

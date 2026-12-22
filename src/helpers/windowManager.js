@@ -743,6 +743,13 @@ class WindowManager {
     win.setPosition(Math.round(area.x + (area.width - width) / 2), area.y + area.height - height - 24);
   }
 
+  // Each window with the app page receives the start message, but only the main window records.
+  // A report from a different window must not change the recording state.
+  isRecorderEvent(event) {
+    const main = this.mainWindow;
+    return Boolean(main && !main.isDestroyed() && event.sender === main.webContents);
+  }
+
   // The renderer reports the real state, so the pill cannot disagree with the recording.
   setRecordingPhase(phase, message) {
     if (phase === "recording") {
