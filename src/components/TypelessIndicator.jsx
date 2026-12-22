@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
+import { Scissors } from "lucide-react";
 import { useTranslation } from "../i18n";
+import { recordingClock } from "../utils/recordingClock";
 
 // 波形條的相對高度：中間高、兩側低，看起來像音量計而不是一排等高方塊
 const BAR_SHAPE = [0.55, 0.8, 1, 0.8, 0.55];
@@ -19,7 +21,9 @@ const TypelessIndicator = () => {
   const [level, setLevel] = useState(0);
   const [clipping, setClipping] = useState(false);
   const [toast, setToast] = useState(null);
+  const [clock, setClock] = useState(null);
   const clipTimerRef = useRef(null);
+  const clockTimerRef = useRef(null);
 
   // 操作模式狀態由主行程廣播（主視窗 toggle / 指示器顯示時推送）
   useEffect(() => {
@@ -36,6 +40,10 @@ const TypelessIndicator = () => {
   useEffect(() => {
     const unsub = window.electronAPI?.onMicLevel?.((data) => {
       setLevel(Math.max(0, Math.min(1, Number(data?.level) || 0)));
+      setClock(recordingClock(data?.seconds, data?.wholeSeconds));
+      // No data means that the recording stopped. The next recording must not show the old time.
+      clearTimeout(clockTimerRef.current);
+      clockTimerRef.current = setTimeout(() => setClock(null), 600);
       if (data?.clipping) {
         setClipping(true);
         // 削波提示停留一下再消失，避免瞬間爆音閃一下看不到
@@ -46,6 +54,7 @@ const TypelessIndicator = () => {
     return () => {
       if (typeof unsub === "function") unsub();
       if (clipTimerRef.current) clearTimeout(clipTimerRef.current);
+      clearTimeout(clockTimerRef.current);
     };
   }, []);
 
@@ -104,6 +113,14 @@ const TypelessIndicator = () => {
             />
           ))}
         </div>
+
+        {/* Whisper：倒數到開始分段；之後改顯示已錄時間 */}
+        {clock && (
+          <span className={`flex items-center gap-1 text-[13px] font-semibold tabular-nums whitespace-nowrap ${clock.soon ? "text-amber-200" : "text-white/90"}`}>
+            {clock.divided && <Scissors className="w-3 h-3" />}
+            {clock.text}
+          </span>
+        )}
       </div>
     </div>
   );

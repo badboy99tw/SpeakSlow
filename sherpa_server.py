@@ -253,6 +253,9 @@ def add_punctuation(text):
 
 
 
+WHISPER_WINDOW_SEC = 28.0  # Whisper reads 30 seconds at a time. Keep a small margin.
+
+
 class _WhisperCppStream:
     def __init__(self):
         from types import SimpleNamespace
@@ -614,14 +617,28 @@ class SherpaServer:
             num_threads=self.num_threads, language="zh", task="transcribe",
         )
 
+    def _restore_punctuation(self, text):
+        """Add punctuation when Whisper gives almost none. A failure keeps the original text."""
+        try:
+            from punctuation_model import PunctuationModel, needs_punctuation
+            if not needs_punctuation(text):
+                return text
+            if getattr(self, "restore_model", None) is None:
+                self.restore_model = PunctuationModel(
+                    os.path.join(os.environ.get("ELECTRON_USER_DATA", "."), "models", "punctuation"))
+            return self.restore_model.add(text)
+        except Exception as e:
+            logger.warning(f"補標點失敗，保留原文: {e}")
+            return text
+
     @staticmethod
     def _full_width_marks(text):
         import re
-        return re.sub(r"(?<=[\u4e00-\u9fff])\s*([?!,])",
-                      lambda m: {"?": "？", "!": "！", ",": "，"}[m.group(1)], text)
+        return re.sub(r"(?<=[\u4e00-\u9fff])\s*[?!,]|[?!,]\s*(?=[\u4e00-\u9fff])",
+                      lambda m: {"?": "？", "!": "！", ",": "，"}[m.group().strip()], text)
 
     @staticmethod
-    def _merge_segments(segments, min_sec=8, max_sec=25, rate=16000):
+    def _merge_segments(segments, min_sec=20, max_sec=25, rate=16000):
         """Join short speech parts. Whisper needs context and has a 30-second limit.
         Return the complete groups and the last group, which can still grow."""
         gap = np.zeros(rate // 4, dtype=np.float32)
@@ -638,6 +655,11 @@ class SherpaServer:
 
     def _precog_queue(self, p, segments, final=False):
         if self.whisper_turbo:
+            # A short recording is more accurate in one piece. Wait until it is longer than one window.
+            if p["seg_count"] == 0 and p["fed_samples"] <= WHISPER_WINDOW_SEC * 16000:
+                p["held"].extend(segments)
+                return
+            segments, p["held"] = p["held"] + segments, []
             pending = [p["pending"]] if p["pending"] is not None else []
             segments, p["pending"] = self._merge_segments(pending + segments)
             if final and p["pending"] is not None:
@@ -749,6 +771,7 @@ class SherpaServer:
             "rem": np.zeros(0, dtype=np.float32),  # 未滿 512 窗的殘樣本
             "fed_samples": 0,
             "seg_count": 0,
+            "held": [],        # Whisper: speech parts of a recording that is still short
             "pending": None,   # Whisper: short parts that wait for more speech
             "active": True,
         }
@@ -1588,7 +1611,7 @@ class SherpaServer:
             # 長音訊（>15s）：用 VAD 切成多段、每段各自辨識再拼接。
             # Paraformer 是為短句設計的，整段塞太長會幻聽/吃字；分段可根治。
             # 短音訊維持原本單次解碼（零回歸）。
-            LONG_AUDIO_SEC = 28.0 if self.whisper_turbo else 15.0
+            LONG_AUDIO_SEC = WHISPER_WINDOW_SEC if self.whisper_turbo else 15.0
 
             segments = None
             if precog_result is None and duration > LONG_AUDIO_SEC:
@@ -1640,7 +1663,8 @@ class SherpaServer:
             for ln in text.split("\n"):
                 if ln.strip() and self.whisper_turbo:
                     # Whisper gives some punctuation. The rules would add it a second time.
-                    punct_lines.append(self._full_width_marks(ln))
+                    ln = self._full_width_marks(ln)
+                    punct_lines.append(self._restore_punctuation(ln) if options.get("restore_punctuation") else ln)
                 elif ln.strip():
                     p = self._add_punctuation(ln)
                     p = apply_punct_rules(p)

@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { checkRecordingSanity } from "../utils/recordingSanity.mjs";
 import { classifyEmptyTranscription } from "../utils/micSignal.mjs";
+import { WHOLE_SECONDS } from '../utils/recordingClock';
 import { convertText, useTranslation } from '../i18n';
 
 /**
@@ -328,6 +329,8 @@ export const useRecording = (modelStatus) => {
           try {
             window.electronAPI?.sendMicLevel?.({
               level: Math.min(1, rms * 8), // 與設定頁同樣的顯示增益
+              seconds: (pcmBufferRef.current.length * bufferSize) / audioContext.sampleRate,
+              wholeSeconds: String(precogRef.current.profile || '').startsWith('whisper-turbo') ? WHOLE_SECONDS : 0,
               clipping: peak > 0.98,       // 接近滿刻度＝削波，提醒使用者小聲一點
             });
           } catch (err) { /* 音量顯示失敗不影響錄音 */ }
@@ -475,12 +478,14 @@ export const useRecording = (modelStatus) => {
       // 處理音頻
       const autoFormatLists = await window.electronAPI?.getSetting?.('auto_format_lists', false);
       const autoLineBreak = await window.electronAPI?.getSetting?.('auto_line_break', false);
+      const restorePunctuation = await window.electronAPI?.getSetting?.('restore_punctuation', false);
       const saveAudio = await window.electronAPI?.getSetting?.('save_audio', true);
       await processAudio(wavBlob, {
         use_precog: precogActive,
         profile: precogRef.current.profile || 'standard',
         auto_format_lists: autoFormatLists === true,
         auto_line_break: autoLineBreak === true,
+        restore_punctuation: restorePunctuation === true,
         save_audio: saveAudio !== false,
       });
     } catch (err) {

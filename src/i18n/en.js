@@ -54,6 +54,8 @@ export default {
     typelessTriggerAltRight: 'Right Alt',
     autoFormatLists: 'Auto bullet list',
     autoFormatListsDesc: 'Turn spoken "first… second… third…" into a 1. 2. 3. list. Off by default (prone to false triggers).',
+    restorePunctuation: 'Restore punctuation',
+    restorePunctuationDesc: 'When Whisper gives almost no punctuation, a small local model adds it. The words do not change. For Whisper Turbo only. The model files must be in place. Off by default.',
     spaceChineseEnglish: 'Space between Chinese and English',
     spaceChineseEnglishDesc: 'Adds a space between Chinese characters and English words. Does not use AI. Off by default.',
     autoLineBreak: 'Auto line break on pause',

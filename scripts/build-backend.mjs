@@ -35,7 +35,7 @@ const args = [
   "--collect-all", "certifi",
   "--hidden-import", "edge_tts",
   // whisper.cpp runs on the Mac GPU only.
-  ...(process.platform === "darwin" ? ["--collect-all", "pywhispercpp"] : []),
+  ...(process.platform === "darwin" ? ["--collect-all", "pywhispercpp", "--collect-all", "onnxruntime"] : []),
   "--distpath", "build_pyi/dist",
   "--workpath", "build_pyi/work",
   "--specpath", "build_pyi",

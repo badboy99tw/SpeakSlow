@@ -54,6 +54,8 @@ export default {
     typelessTriggerAltRight: '右 Alt',
     autoFormatLists: '自动列点',
     autoFormatListsDesc: '讲「第一、第二、第三…」时自动转成 1. 2. 3. 列表。默认关闭（容易误判分点）。',
+    restorePunctuation: '自动补标点',
+    restorePunctuationDesc: 'Whisper 几乎没加标点时，用本机小模型补上，不会改字。只用于 Whisper Turbo，需先放好模型文件。默认关闭。',
     spaceChineseEnglish: '中英文之间自动加空格',
     spaceChineseEnglishDesc: '例如「这个API有问题」会变成「这个 API 有问题」。不需要 AI。默认关闭。',
     autoLineBreak: '依停顿自动分行',
