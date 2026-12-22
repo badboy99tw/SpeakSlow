@@ -218,22 +218,22 @@ module.exports = function register(ctx) {
             return;
           }
           ctx.logger.info('TypeLess: 觸發開始錄音');
-          ctx.aiProcessor?.warmUp(); // Not awaited: the recording must start immediately.
-          // 先儲存當前前景視窗
-          try {
-            const result = ctx.clipboardManager.saveForegroundWindow();
-            ctx.logger.info('TypeLess: 儲存前景視窗結果:', result);
-          } catch (err) {
-            ctx.logger.warn('TypeLess: 儲存前景視窗失敗:', err.message);
-          }
+          // Start the microphone first. Slow work before this point removes the first words.
+          require("electron").BrowserWindow.getAllWindows().forEach((w) => {
+            if (!w.isDestroyed()) w.webContents.send("typeless-start-recording");
+          });
           // 顯示錄音指示器視窗
           if (ctx.windowManager) {
             ctx.windowManager.showTypelessIndicator();
           }
-          // 發送開始錄音事件到渲染進程
-          require("electron").BrowserWindow.getAllWindows().forEach((w) => {
-            if (!w.isDestroyed()) w.webContents.send("typeless-start-recording");
-          });
+          // 儲存當前前景視窗（macOS 在背景取得，不卡住主程序）
+          try {
+            const result = ctx.clipboardManager.saveForegroundWindow({ background: true });
+            ctx.logger.info('TypeLess: 儲存前景視窗結果:', result);
+          } catch (err) {
+            ctx.logger.warn('TypeLess: 儲存前景視窗失敗:', err.message);
+          }
+          ctx.aiProcessor?.warmUp();
         },
         onStopRecording: () => {
           ctx.logger.info('TypeLess: 觸發停止錄音');

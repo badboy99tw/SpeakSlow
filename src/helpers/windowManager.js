@@ -733,7 +733,39 @@ class WindowManager {
     return false;
   }
 
+  // Put the pill on the display that the user works on.
+  _placeIndicator() {
+    const win = this.typelessIndicatorWindow;
+    if (!win || win.isDestroyed()) return;
+    const { screen } = require("electron");
+    const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+    const { width, height } = win.getBounds();
+    win.setPosition(Math.round(area.x + (area.width - width) / 2), area.y + area.height - height - 24);
+  }
+
+  // The renderer reports the real state, so the pill cannot disagree with the recording.
+  setRecordingPhase(phase, message) {
+    if (phase === "recording") {
+      this.showTypelessIndicator();
+    } else if (phase === "processing") {
+      this.flashTypelessIndicator(message, 120000);
+      this._phaseToast = true;
+    } else if (this._phaseToast) {
+      this._phaseToast = false;
+      this._clearIndicatorToast();
+      if (!this._indicatorShownForRecording) this.hideTypelessIndicator();
+    }
+  }
+
+  _clearIndicatorToast() {
+    if (this._indicatorToastTimer) clearTimeout(this._indicatorToastTimer);
+    this._indicatorToastTimer = null;
+    try { this.typelessIndicatorWindow?.webContents.send("indicator-toast", { message: null }); } catch (e) { /* ignore */ }
+  }
+
   showTypelessIndicator() {
+    this._phaseToast = false;
+    this._clearIndicatorToast();
     // 標記「這次是錄音叫出來的」：閃完短暫提示後不可以把它收掉
     this._indicatorShownForRecording = true;
     // 顯示時把目前操作模式狀態推給藥丸（讓它一出現就是正確的紅/藍樣式）
@@ -750,6 +782,7 @@ class WindowManager {
     };
     if (this.typelessIndicatorWindow && !this.typelessIndicatorWindow.isDestroyed()) {
       pushState();
+      this._placeIndicator();
       this.typelessIndicatorWindow.showInactive();
       afterShow();
     } else {
@@ -758,6 +791,8 @@ class WindowManager {
           // 等內容載入完再推狀態，避免訊息早於監聽器
           this.typelessIndicatorWindow.webContents.once("did-finish-load", pushState);
           pushState();
+          if (!this._indicatorShownForRecording) return; // The recording stopped while the page loaded.
+          this._placeIndicator();
           this.typelessIndicatorWindow.showInactive();
           afterShow();
         }
@@ -772,6 +807,7 @@ class WindowManager {
    * @param {number} ms 顯示多久
    */
   flashTypelessIndicator(message, ms = 1500) {
+    this._phaseToast = false;
     const push = () => {
       const win = this.typelessIndicatorWindow;
       if (!win || win.isDestroyed()) return;
@@ -791,6 +827,7 @@ class WindowManager {
 
     if (this.typelessIndicatorWindow && !this.typelessIndicatorWindow.isDestroyed()) {
       push();
+      if (!this.typelessIndicatorWindow.isVisible()) this._placeIndicator();
       this.typelessIndicatorWindow.showInactive();
       scheduleHide();
       return;
@@ -800,6 +837,7 @@ class WindowManager {
       if (!win) return;
       win.webContents.once("did-finish-load", push);
       push();
+      this._placeIndicator();
       win.showInactive();
       scheduleHide();
     });

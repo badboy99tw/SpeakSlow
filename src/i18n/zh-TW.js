@@ -506,6 +506,8 @@ export default {
     streamingInitializing: '串流啟動中...',
     streamingRecognizing: '串流辨識中...',
     recordingIndicator: '錄音中...',
+    processingIndicator: '處理中…',
+    stillProcessing: '還在處理上一句',
     miniMode: '迷你模式（縮到角落）',
     miniExpand: '展開面板',
     miniHide: '收起來（熱鍵或托盤可叫回）',

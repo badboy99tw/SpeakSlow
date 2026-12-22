@@ -1272,6 +1272,7 @@ export default function App() {
         startRecordingNormal();
       } else if (!isRecordingNormal) {
         window.electronAPI.syncTypelessState(false);
+        if (isRecordingProcessingNormal) window.electronAPI.setRecordingPhase?.('processing', t('panel.stillProcessing'));
       }
     });
 
@@ -1296,7 +1297,14 @@ export default function App() {
       if (unsubscribeStop) unsubscribeStop();
       if (unsubscribeCancel) unsubscribeCancel();
     };
-  }, [typelessMode, isRecordingNormal, isRecordingProcessingNormal, modelStatus.isReady, startRecordingNormal, stopRecordingNormal, cancelRecordingNormal, showNotification]);
+  }, [typelessMode, isRecordingNormal, isRecordingProcessingNormal, modelStatus.isReady, startRecordingNormal, stopRecordingNormal, cancelRecordingNormal, showNotification, t]);
+
+  // The pill follows the real state: recording, then processing until the text is ready.
+  const recordingPhase = isRecordingNormal ? 'recording'
+    : (isRecordingProcessingNormal || isOptimizing) ? 'processing' : 'idle';
+  useEffect(() => {
+    if (typelessMode) window.electronAPI?.setRecordingPhase?.(recordingPhase, t('panel.processingIndicator'));
+  }, [recordingPhase, typelessMode, t]);
 
   // 載入時把 TypeLess 切換狀態強制重置為「未錄音」，
   // 避免重載/HMR/崩潰後主進程 isActive 與前端脫鉤（按鍵 off-by-one）。

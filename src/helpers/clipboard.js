@@ -1,6 +1,6 @@
 const clipboardText = require("./clipboardText");
 const { getShared } = require("./clipboardSwap");
-const { spawn, execSync, execFileSync } = require("child_process");
+const { spawn, execSync, execFile, execFileSync } = require("child_process");
 
 // macOS: use physical key codes. `keystroke "v"` fails with the Zhuyin layout,
 // because no key on that layout gives the letter v.
@@ -833,13 +833,13 @@ class ClipboardManager {
     return { success: true, locked: this._fgLocked };
   }
 
-  saveForegroundWindow() {
+  saveForegroundWindow({ background = false } = {}) {
     if (this._fgLocked) {
       return { success: true, message: "目標視窗已鎖定（快速修改中），保留原目標" };
     }
 
     if (process.platform === "darwin") {
-      return this.saveMacOSForegroundApp();
+      return this.saveMacOSForegroundApp(background);
     }
 
     if (process.platform !== "win32") {
@@ -1121,9 +1121,8 @@ class ClipboardManager {
   }
 
   // ===== macOS：存/還原前景 app（讓熱鍵錄音後貼回原本視窗）by webeasyplay PR #3 =====
-  saveMacOSForegroundApp() {
-    try {
-      const script = `
+  saveMacOSForegroundApp(background = false) {
+    const script = `
         tell application "System Events"
           set frontApp to first application process whose frontmost is true
           set appName to name of frontApp
@@ -1131,24 +1130,32 @@ class ClipboardManager {
           return "" & linefeed & appName & linefeed & (appPid as text)
         end tell
       `;
-
-      const output = execFileSync("osascript", ["-e", script], {
-        encoding: "utf8",
-        timeout: 1000,
-      }).replace(/\r?\n$/, "");
-
-      const [bundleId = "", name = "", pid = ""] = output.split(/\r?\n/).map((line) => line.trim());
+    const store = (output) => {
+      const [bundleId = "", name = "", pid = ""] = output.replace(/\r?\n$/, "").split(/\r?\n/).map((line) => line.trim());
       if (!bundleId && !name && !pid) {
         this.safeLog("⚠️ 無法取得 macOS 前景 app");
         return { success: true, platform: "darwin", target: null, message: "無法取得前景 app" };
       }
-
       this.previousMacForegroundApp = { bundleId, name, pid };
       this.safeLog(`💾 已儲存 macOS 前景 app: ${name || bundleId || pid}`);
       return { success: true, platform: "darwin", target: this.previousMacForegroundApp };
-    } catch (error) {
+    };
+    const failed = (error) => {
       this.safeLog(`⚠️ 儲存 macOS 前景 app 失敗: ${error.message}`);
       return { success: true, platform: "darwin", target: null, message: "無法取得前景 app" };
+    };
+
+    if (background) {
+      execFile("osascript", ["-e", script], { encoding: "utf8", timeout: 5000 }, (error, output) => {
+        if (error) failed(error);
+        else store(output);
+      });
+      return { success: true, platform: "darwin", target: null, pending: true };
+    }
+    try {
+      return store(execFileSync("osascript", ["-e", script], { encoding: "utf8", timeout: 1000 }));
+    } catch (error) {
+      return failed(error);
     }
   }
 

@@ -506,6 +506,8 @@ export default {
     streamingInitializing: '流式启动中...',
     streamingRecognizing: '流式识别中...',
     recordingIndicator: '录音中...',
+    processingIndicator: '处理中…',
+    stillProcessing: '还在处理上一句',
     miniMode: '迷你模式（缩到角落）',
     miniExpand: '展开面板',
     miniHide: '收起来（热键或托盘可叫回）',

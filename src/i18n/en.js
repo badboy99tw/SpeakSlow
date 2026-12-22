@@ -506,6 +506,8 @@ export default {
     streamingInitializing: 'Starting stream...',
     streamingRecognizing: 'Streaming recognition...',
     recordingIndicator: 'Recording...',
+    processingIndicator: 'Processing…',
+    stillProcessing: 'Still processing',
     miniMode: 'Mini mode (dock to corner)',
     miniExpand: 'Expand panel',
     miniHide: 'Hide (bring back with the hotkey or tray)',

@@ -210,6 +210,10 @@ module.exports = function register(ctx) {
   // 借錄音膠囊閃一句話。口述（TypeLess）時主面板是隱藏的，sonner toast 等於沒有，
   // 膠囊是畫面上唯一看得見的東西 —— 麥克風沒收到聲音這種事只能從這裡講。
   // 膠囊 240px 固定寬且 nowrap，呼叫端要傳短句（≤ 12 個中文字）。
+  ipcMain.on("recording-phase", (event, payload) => {
+    try { ctx.windowManager?.setRecordingPhase(payload?.phase, payload?.message); } catch (e) { ctx.logger.warn("更新錄音提示失敗:", e.message); }
+  });
+
   ipcMain.on("flash-indicator", (event, payload) => {
     const message = payload && typeof payload.message === "string" ? payload.message : "";
     if (!message) return;
