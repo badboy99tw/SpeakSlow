@@ -782,7 +782,10 @@ class SherpaManager {
       }
 
       this.setupIsolatedEnvironment();
-      const pythonEnv = this.buildPythonEnvironment();
+      const pythonEnv = {
+        ...this.buildPythonEnvironment(),
+        ...(this.asrModel ? { SPEAKSLOW_ASR_MODEL: this.asrModel } : {}),
+      };
 
       return new Promise((resolve) => {
         const modelPath = this.getModelCachePath();

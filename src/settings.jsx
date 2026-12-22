@@ -38,6 +38,7 @@ const SettingsPage = () => {
     ai_base_url: "https://api.openai.com/v1",
     ai_model: "gpt-4o-mini",
     enable_ai_optimization: false,
+    ai_cleanup_style: "original",
     enable_notifications: true,
     enable_streaming_mode: false,
     language: "zh-TW",
@@ -294,6 +295,7 @@ const SettingsPage = () => {
           ai_base_url: allSettings.ai_base_url || "https://api.openai.com/v1",
           ai_model: allSettings.ai_model || "gpt-4o-mini",
           enable_ai_optimization: allSettings.enable_ai_optimization === true, // 默认为false
+          ai_cleanup_style: allSettings.ai_cleanup_style || "original",
           enable_notifications: allSettings.enable_notifications !== false, // 默认为true
           enable_streaming_mode: allSettings.enable_streaming_mode === true, // 默認關閉
           language: allSettings.language || "zh-TW", // 默认繁体中文
@@ -996,12 +998,13 @@ const SettingsPage = () => {
                       if (window.electronAPI) {
                         await window.electronAPI.setSetting('asr_profile', v);
                       }
-                      toast.success(t('settings.asrProfileChanged'));
+                      toast.success(t('settings.asrProfileRestart'));
                     }}
                     className="px-3 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
                   >
                     <option value="standard">{t('settings.asrProfileStandard')}</option>
                     <option value="fast">{t('settings.asrProfileFast')}</option>
+                    <option value="whisper-turbo">{t('settings.asrProfileWhisper')}</option>
                   </select>
                 </div>
 
@@ -1694,6 +1697,27 @@ const SettingsPage = () => {
                      } inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out`}
                    />
                  </button>
+               </div>
+
+               <div className="flex items-center justify-between">
+                 <div>
+                   <label htmlFor="ai-cleanup-style" className="text-sm font-medium text-gray-800 dark:text-gray-200">
+                     {t('settings.aiCleanupStyle')}
+                   </label>
+                   <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{t('settings.aiCleanupStyleDesc')}</p>
+                 </div>
+                 <select
+                   id="ai-cleanup-style"
+                   value={settings.ai_cleanup_style}
+                   onChange={(e) => {
+                     handleInputChange('ai_cleanup_style', e.target.value);
+                     window.electronAPI?.setSetting('ai_cleanup_style', e.target.value);
+                   }}
+                   className="px-3 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+                 >
+                   <option value="original">{t('settings.aiCleanupOriginal')}</option>
+                   <option value="faithful">{t('settings.aiCleanupFaithful')}</option>
+                 </select>
                </div>
 
                {/* API Key */}

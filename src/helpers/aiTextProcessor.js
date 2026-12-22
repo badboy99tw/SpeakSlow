@@ -4,7 +4,7 @@
  * Prompt 內容見 aiPrompts.js。
  */
 const { buildPrompts } = require("./aiPrompts");
-const { buildDictationMessages } = require("./dictationPrompt");
+const { buildDictationMessages, lostContent } = require("./dictationPrompt");
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
@@ -91,7 +91,8 @@ class AITextProcessor {
 
       // baseUrl 和 model 已在函數開頭定義（支援環境變數 fallback）
 
-      const isDictation = !customPrompt && mode === 'optimize' && isLocalUrl(baseUrl);
+      const isDictation = !customPrompt && mode === 'optimize'
+        && (await this.databaseManager.getSetting('ai_cleanup_style', 'original')) === 'faithful';
       const messages = isDictation
         ? buildDictationMessages(text, this._glossary())
         : [
@@ -165,7 +166,11 @@ class AITextProcessor {
           usage: data.usage,
           model: model
         };
-        
+        if (isDictation && lostContent(text, result.text)) {
+          this.logger.warn('AI 整理刪掉太多內容，改用原文');
+          result.text = text;
+        }
+
         this.logger.info('AI文本处理结果:', {
           originalChars: text.length,
           resultChars: result.text.length,

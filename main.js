@@ -445,6 +445,8 @@ async function startApp() {
 
   // 在启动时初始化 Sherpa 管理器（不等待以避免阻塞）
   logger.info('开始初始化 Sherpa 管理器...');
+  // The model loads when the server starts, so a change needs a restart of the application.
+  if (databaseManager.getSetting('asr_profile') === 'whisper-turbo') sherpaManager.asrModel = 'whisper-turbo';
   sherpaManager.initializeAtStartup().catch((err) => {
     logger.warn("Sherpa 在启动时不可用，这不是关键问题", err);
   });

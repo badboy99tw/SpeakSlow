@@ -269,6 +269,8 @@ class SherpaServer:
         # 串流會話管理
         self.streaming_sessions = {}  # session_id -> stream object
 
+        self.whisper_turbo = os.environ.get("SPEAKSLOW_ASR_MODEL") == "whisper-turbo"
+
         # 熱詞設定
         self.hotwords_file = None  # 熱詞檔案路徑
         self.hotwords_score = 1.5  # 熱詞分數 (1.0-3.0)
@@ -514,6 +516,53 @@ class SherpaServer:
         logger.info(f"快速模型（paraformer-small）載入完成，耗時 {_t.time()-t0:.2f}s")
         return self._fast_recognizer
 
+    def _build_whisper_turbo(self):
+        import sherpa_onnx
+        wdir = os.path.join(os.environ.get("ELECTRON_USER_DATA", "."), "models", "whisper-turbo")
+        files = [os.path.join(wdir, f"turbo-{name}") for name in
+                 ("encoder.int8.onnx", "decoder.int8.onnx", "tokens.txt")]
+        missing = [f for f in files if not os.path.exists(f)]
+        if missing:
+            # Do not use a different model without the user's knowledge.
+            raise RuntimeError(f"Whisper Turbo 模型不存在: {missing}")
+        return sherpa_onnx.OfflineRecognizer.from_whisper(
+            encoder=files[0], decoder=files[1], tokens=files[2],
+            num_threads=self.num_threads, language="zh", task="transcribe",
+        )
+
+    @staticmethod
+    def _full_width_marks(text):
+        import re
+        return re.sub(r"(?<=[\u4e00-\u9fff])\s*([?!,])",
+                      lambda m: {"?": "？", "!": "！", ",": "，"}[m.group(1)], text)
+
+    @staticmethod
+    def _merge_segments(segments, min_sec=8, max_sec=25, rate=16000):
+        """Join short speech parts. Whisper needs context and has a 30-second limit.
+        Return the complete groups and the last group, which can still grow."""
+        gap = np.zeros(rate // 4, dtype=np.float32)
+        groups, current = [], None
+        for seg in segments:
+            if current is not None and len(current) + len(gap) + len(seg) > max_sec * rate:
+                groups.append(current)
+                current = None
+            current = seg if current is None else np.concatenate([current, gap, seg])
+            if len(current) >= min_sec * rate:
+                groups.append(current)
+                current = None
+        return groups, current
+
+    def _precog_queue(self, p, segments, final=False):
+        if self.whisper_turbo:
+            pending = [p["pending"]] if p["pending"] is not None else []
+            segments, p["pending"] = self._merge_segments(pending + segments)
+            if final and p["pending"] is not None:
+                segments.append(p["pending"])
+                p["pending"] = None
+        for seg in segments:
+            p["queue"].put((p["seg_count"], seg))
+            p["seg_count"] += 1
+
     def _get_whisper_recognizer(self):
         """延遲載入 Whisper small（精準模式 / 重辨救援用）。首次呼叫才載入。"""
         if getattr(self, "whisper_recognizer", None) is not None:
@@ -616,6 +665,7 @@ class SherpaServer:
             "rem": np.zeros(0, dtype=np.float32),  # 未滿 512 窗的殘樣本
             "fed_samples": 0,
             "seg_count": 0,
+            "pending": None,   # Whisper: short parts that wait for more speech
             "active": True,
         }
 
@@ -660,11 +710,11 @@ class SherpaServer:
             p["rem"] = buf[n_full:]
             p["fed_samples"] += len(samples)
             # 已閉合的語音段 → 丟給 worker 先解碼
+            closed = []
             while not self.vad.empty():
-                seg = np.array(self.vad.front.samples, dtype=np.float32)
+                closed.append(np.array(self.vad.front.samples, dtype=np.float32))
                 self.vad.pop()
-                p["queue"].put((p["seg_count"], seg))
-                p["seg_count"] += 1
+            self._precog_queue(p, closed)
             return {"success": True, "segments": p["seg_count"], "decoded": len(p["results"])}
         except Exception as e:
             logger.warning(f"precog_feed 失敗: {e}")
@@ -685,13 +735,13 @@ class SherpaServer:
                 for i in range(0, len(tailbuf), window_size):
                     self.vad.accept_waveform(tailbuf[i:i + window_size])
             self.vad.flush()
+            closed = []
             while not self.vad.empty():
-                seg = np.array(self.vad.front.samples, dtype=np.float32)
+                closed.append(np.array(self.vad.front.samples, dtype=np.float32))
                 self.vad.pop()
-                p["queue"].put((p["seg_count"], seg))
-                p["seg_count"] += 1
+            self._precog_queue(p, closed, final=True)
             # 等 worker 清完（尾段通常只有 1-2 段，等待 ≈ 尾段解碼時間）
-            deadline = _t.time() + 30
+            deadline = _t.time() + (120 if self.whisper_turbo else 30)
             while len(p["results"]) < p["seg_count"] and _t.time() < deadline:
                 _t.sleep(0.01)
             p["active"] = False
@@ -816,6 +866,14 @@ class SherpaServer:
             import time
             start_time = time.time()
             logger.info(f"正在初始化 sherpa-onnx，模型目錄: {self.model_dir}")
+
+            if self.whisper_turbo:
+                self.recognizer = self._build_whisper_turbo()
+                self._init_vad()
+                self.initialized = True
+                # Whisper does not use the Paraformer and ct-transformer models.
+                logger.info(f"Whisper Turbo 初始化完成，耗時: {time.time() - start_time:.2f} 秒")
+                return {"success": True, "message": "Whisper Turbo 初始化成功"}
 
             # 檢查模型文件
             model_path = os.path.join(self.model_dir, "model.int8.onnx")
@@ -1301,7 +1359,7 @@ class SherpaServer:
                     logger.warning(f"Whisper 不可用，改用 Paraformer: {e}")
                     use_whisper = False
                     recognizer = self.recognizer
-            elif options.get("profile") == "fast":
+            elif options.get("profile") == "fast" and not self.whisper_turbo:
                 # 效能模式：paraformer-small，給弱 CPU 的機器用
                 try:
                     recognizer = self._get_fast_recognizer()
@@ -1446,7 +1504,7 @@ class SherpaServer:
             # 長音訊（>15s）：用 VAD 切成多段、每段各自辨識再拼接。
             # Paraformer 是為短句設計的，整段塞太長會幻聽/吃字；分段可根治。
             # 短音訊維持原本單次解碼（零回歸）。
-            LONG_AUDIO_SEC = 15.0
+            LONG_AUDIO_SEC = 28.0 if self.whisper_turbo else 15.0
 
             segments = None
             if precog_result is None and duration > LONG_AUDIO_SEC:
@@ -1455,6 +1513,10 @@ class SherpaServer:
                     _gate_segs if speech_samples is samples
                     else self._vad_segment_list(speech_samples)
                 )
+
+            if segments and self.whisper_turbo:
+                groups, last = self._merge_segments(segments)
+                segments = groups + ([last] if last is not None else [])
 
             if precog_result is not None:
                 text, _precog_dur = precog_result
@@ -1492,7 +1554,10 @@ class SherpaServer:
             # 逐行處理是為了不把換行 \n 餵進標點模型導致出錯。
             punct_lines = []
             for ln in text.split("\n"):
-                if ln.strip():
+                if ln.strip() and self.whisper_turbo:
+                    # Whisper gives some punctuation. The rules would add it a second time.
+                    punct_lines.append(self._full_width_marks(ln))
+                elif ln.strip():
                     p = self._add_punctuation(ln)
                     p = apply_punct_rules(p)
                     punct_lines.append(p)
