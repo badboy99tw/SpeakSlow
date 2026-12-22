@@ -1341,6 +1341,17 @@ class SherpaManager {
     }
   }
 
+  // macOS moves an idle model out of memory. Load it again while the user speaks.
+  // A failure has no effect on the recording.
+  async warmUp() {
+    if (!this.serverReady || this.asrModel !== "whisper-turbo-gpu") return false;
+    try {
+      return (await this._sendServerCommand({ action: "warm_up" })).success === true;
+    } catch {
+      return false;
+    }
+  }
+
   async precogStart(profile = "standard") {
     if (!this.serverReady) return { success: false, error: "服務器未就緒" };
     return await this._sendServerCommand({ action: "precog_start", profile, terms: this._terms() });

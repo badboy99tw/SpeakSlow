@@ -54,6 +54,8 @@ export default {
     typelessTriggerAltRight: '右 Alt',
     autoFormatLists: '自动列点',
     autoFormatListsDesc: '讲「第一、第二、第三…」时自动转成 1. 2. 3. 列表。默认关闭（容易误判分点）。',
+    spaceChineseEnglish: '中英文之间自动加空格',
+    spaceChineseEnglishDesc: '例如「这个API有问题」会变成「这个 API 有问题」。不需要 AI。默认关闭。',
     autoLineBreak: '依停顿自动分行',
     autoLineBreakDesc: '讲话停顿较久时自动换行。默认关闭（中途想一下不会被误断成多行）。',
     saveAudio: '保存录音档',

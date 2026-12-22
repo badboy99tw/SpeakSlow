@@ -54,6 +54,8 @@ export default {
     typelessTriggerAltRight: 'Right Alt',
     autoFormatLists: 'Auto bullet list',
     autoFormatListsDesc: 'Turn spoken "first… second… third…" into a 1. 2. 3. list. Off by default (prone to false triggers).',
+    spaceChineseEnglish: 'Space between Chinese and English',
+    spaceChineseEnglishDesc: 'Adds a space between Chinese characters and English words. Does not use AI. Off by default.',
     autoLineBreak: 'Auto line break on pause',
     autoLineBreakDesc: 'Insert a line break after a longer pause. Off by default (thinking pauses won\'t split your text).',
     saveAudio: 'Keep audio recordings',

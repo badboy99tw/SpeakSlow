@@ -21,3 +21,19 @@ test("a dictionary failure does not stop the recording", async () => {
   assert.equal((await manager.precogStart()).success, true);
   assert.deepEqual(sent[0].terms, []);
 });
+
+test("the GPU model wakes when recording starts, and other models do not", async () => {
+  const { manager, sent } = setup(() => []);
+  manager.asrModel = "standard";
+  assert.equal(await manager.warmUp(), false);
+  assert.equal(sent.length, 0);
+  manager.asrModel = "whisper-turbo-gpu";
+  assert.equal(await manager.warmUp(), true);
+  assert.equal(sent[0].action, "warm_up");
+});
+
+test("a wake failure does not stop the recording", async () => {
+  const { manager } = setup(() => []);
+  Object.assign(manager, { asrModel: "whisper-turbo-gpu", _sendServerCommand: async () => { throw new Error("down"); } });
+  assert.equal(await manager.warmUp(), false);
+});

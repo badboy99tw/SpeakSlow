@@ -1,4 +1,5 @@
 const Database = require("better-sqlite3");
+const { applyEntries } = require("./dictionaryRules");
 const path = require("path");
 const fs = require("fs");
 
@@ -179,16 +180,7 @@ class DatabaseManager {
   applyDictionary(text) {
     if (!text) return text;
 
-    const entries = this.getEnabledDictionaryEntries();
-    let result = text;
-
-    for (const entry of entries) {
-      // 使用全域替換
-      const regex = new RegExp(this.escapeRegExp(entry.original), 'gi');
-      result = result.replace(regex, entry.replacement);
-    }
-
-    return result;
+    return applyEntries(text, this.getEnabledDictionaryEntries());
   }
 
   escapeRegExp(string) {

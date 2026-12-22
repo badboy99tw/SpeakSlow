@@ -233,6 +233,7 @@ module.exports = function register(ctx) {
           } catch (err) {
             ctx.logger.warn('TypeLess: 儲存前景視窗失敗:', err.message);
           }
+          ctx.sherpaManager?.warmUp?.();
           ctx.aiProcessor?.warmUp();
         },
         onStopRecording: () => {

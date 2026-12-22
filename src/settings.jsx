@@ -50,6 +50,7 @@ const SettingsPage = () => {
     mic_auto_gain: true,              // 自動增益（AGC）
     typeless_trigger: "default",      // 錄音觸發鍵（issue #12：可自訂避開衝突）
     auto_format_lists: false,         // 自動列點（第一二三→1.2.3），預設關
+    space_chinese_english: false,
     auto_line_break: false,           // 依停頓自動分行（issue #17），預設關
     save_audio: true,                 // 保存錄音檔（給重新辨識用），預設開
     audio_retention_days: 30,         // 錄音保留天數（0=永久）
@@ -308,6 +309,7 @@ const SettingsPage = () => {
           typeless_trigger: allSettings.typeless_trigger || "default",
           auto_format_lists: allSettings.auto_format_lists === true,
           auto_line_break: allSettings.auto_line_break === true,
+          space_chinese_english: allSettings.space_chinese_english === true,
           save_audio: allSettings.save_audio !== false,
           audio_retention_days: allSettings.audio_retention_days != null ? Number(allSettings.audio_retention_days) : 30,
           // 錄音完成後動作設定
@@ -920,6 +922,34 @@ const SettingsPage = () => {
                       aria-hidden="true"
                       className={`${
                         settings.auto_line_break === true ? 'translate-x-4' : 'translate-x-0'
+                      } inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out`}
+                    />
+                  </button>
+                </div>
+
+                {/* 中英文之間自動加空格，預設關 */}
+                <div className="flex items-center justify-between">
+                  <div>
+                    <label className="text-sm font-medium text-gray-800 dark:text-gray-200">
+                      {t('settings.spaceChineseEnglish')}
+                    </label>
+                    <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                      {t('settings.spaceChineseEnglishDesc')}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={settings.space_chinese_english === true}
+                    onClick={() => handleToggleChange('space_chinese_english', !(settings.space_chinese_english === true))}
+                    className={`${
+                      settings.space_chinese_english === true ? 'bg-blue-600' : 'bg-gray-300 dark:bg-gray-600'
+                    } relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`${
+                        settings.space_chinese_english === true ? 'translate-x-4' : 'translate-x-0'
                       } inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out`}
                     />
                   </button>

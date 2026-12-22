@@ -1,5 +1,7 @@
 const { ipcMain } = require("electron");
 
+const { spaceChineseEnglish } = require("../dictionaryRules");
+
 module.exports = function register(ctx) {
   // ===== 字典功能 =====
   ipcMain.handle("get-dictionary-entries", (event, limit, offset) => {
@@ -27,7 +29,10 @@ module.exports = function register(ctx) {
   });
 
   ipcMain.handle("apply-dictionary", (event, text) => {
-    return ctx.databaseManager.applyDictionary(text);
+    const result = ctx.databaseManager.applyDictionary(text);
+    return result && ctx.databaseManager.getSetting("space_chinese_english", false) === true
+      ? spaceChineseEnglish(result)
+      : result;
   });
 
   ipcMain.handle("toggle-dictionary-entry", (event, id) => {

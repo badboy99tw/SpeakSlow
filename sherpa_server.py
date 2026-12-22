@@ -277,10 +277,32 @@ class WhisperCppRecognizer:
         self._model = Model(model_path, n_threads=4, print_progress=False, print_realtime=False)
         self._get_terms = get_terms
         self._lock = threading.Lock()  # One whisper.cpp context cannot decode in two threads.
+        self._last_decode = 0.0
         # The first decode prepares the GPU. Do it now, not during the first recording.
+        self._decode_silence()
+
+    def _decode_silence(self):
         warm = self.create_stream()
         warm.accept_waveform(16000, np.zeros(16000, dtype=np.float32))
         self.decode_stream(warm)
+
+    def warm_up(self, idle_sec=30):
+        """Load an idle model again in the background. Return False if it is not idle."""
+        import threading
+        import time
+        if self._lock.locked() or time.monotonic() - self._last_decode < idle_sec:
+            return False
+
+        def run():
+            try:
+                start = time.monotonic()
+                self._decode_silence()
+                logger.info(f"Whisper 喚醒完成，耗時: {time.monotonic() - start:.2f} 秒")
+            except Exception as e:
+                logger.warning(f"Whisper 喚醒失敗: {e}")
+
+        threading.Thread(target=run, daemon=True).start()
+        return True
 
     def create_stream(self):
         return _WhisperCppStream()
@@ -292,9 +314,11 @@ class WhisperCppRecognizer:
         return f"{text}，夾雜英文技術詞：{'、'.join(terms)}。" if terms else f"{text}。"
 
     def decode_stream(self, stream):
+        import time
         with self._lock:
             segments = self._model.transcribe(
                 stream.samples, language="zh", initial_prompt=self._prompt())
+            self._last_decode = time.monotonic()
         stream.result.text = "".join(s.text for s in segments).strip()
 
 
@@ -1966,6 +1990,9 @@ class SherpaServer:
                     result = {"success": True, "builtin": get_builtin_emojis()}
                 # ========== 串流辨識命令 ==========
                 # ========== 邊錄邊算（precog）命令 ==========
+                elif action == "warm_up":
+                    warm_up = getattr(self.recognizer, "warm_up", None)
+                    result = {"success": True, "started": bool(warm_up and warm_up())}
                 elif action == "precog_start":
                     result = self.precog_start(command.get("profile", "standard"))
                 elif action == "precog_feed":
