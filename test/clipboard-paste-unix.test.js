@@ -4,7 +4,9 @@ const childProcess = require("node:child_process");
 const test = require("node:test");
 
 // Replace the paste process and the clipboard before clipboard.js loads them.
-childProcess.spawn = () => {
+const commands = [];
+childProcess.spawn = (command, args) => {
+  commands.push([command, ...args].join(" "));
   const child = new EventEmitter();
   child.stderr = new EventEmitter();
   child.kill = () => {};
@@ -37,3 +39,12 @@ for (const [platform, method] of [["darwin", "pasteMacOS"], ["linux", "pasteLinu
     });
   }
 }
+
+test("macOS paste uses the physical V key, so it works with the Zhuyin layout", async () => {
+  commands.length = 0;
+  const manager = Object.create(ClipboardManager.prototype);
+  manager.safeLog = () => {};
+  await manager.pasteMacOS("original", true);
+  assert.match(commands[0], /key code 9 using command down/);
+  assert.deepEqual(manager._sendKeysToOsascript("^c"), ["key code 8 using command down"]);
+});

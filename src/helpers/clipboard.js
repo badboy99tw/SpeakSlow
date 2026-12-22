@@ -2,6 +2,14 @@ const clipboardText = require("./clipboardText");
 const { getShared } = require("./clipboardSwap");
 const { spawn, execSync, execFileSync } = require("child_process");
 
+// macOS: use physical key codes. `keystroke "v"` fails with the Zhuyin layout,
+// because no key on that layout gives the letter v.
+const MAC_KEY_CODES = {
+  a: 0, s: 1, d: 2, f: 3, h: 4, g: 5, z: 6, x: 7, c: 8, v: 9, b: 11, q: 12, w: 13,
+  e: 14, r: 15, y: 16, t: 17, o: 31, u: 32, i: 34, p: 35, l: 37, j: 38, k: 40, n: 45, m: 46,
+};
+const macCommandKey = (letter) => `key code ${MAC_KEY_CODES[letter]} using command down`;
+
 class ClipboardManager {
   constructor(logger) {
     // 初始化剪贴板管理器
@@ -297,7 +305,7 @@ class ClipboardManager {
     const re = /\^([a-zA-Z])|\{([A-Z]+)\}/g;
     let m;
     while ((m = re.exec(keys)) !== null) {
-      if (m[1]) lines.push(`keystroke "${m[1].toLowerCase()}" using command down`);
+      if (m[1]) lines.push(macCommandKey(m[1].toLowerCase()));
       else if (m[2] && special[m[2]]) lines.push(special[m[2]]);
     }
     return lines;
@@ -306,7 +314,7 @@ class ClipboardManager {
   // 快速：還原焦點到先前視窗並貼上（Ctrl+V）
   focusAndPasteFast() {
     if (process.platform === "linux") return this._xdoKeys(["ctrl+v"]);
-    if (process.platform === "darwin") return this._macFocusKeystroke(['keystroke "v" using command down']);
+    if (process.platform === "darwin") return this._macFocusKeystroke([macCommandKey("v")]);
     const ps = this._ensurePsShell();
     if (!ps) return false;
     return this._psSend(
@@ -335,7 +343,7 @@ class ClipboardManager {
   // 快速：還原焦點到先前視窗並複製選取（Ctrl+C）—— 操作模式抓選取用
   focusAndCopyFast() {
     if (process.platform === "linux") return this._xdoKeys(["ctrl+c"]);
-    if (process.platform === "darwin") return this._macFocusKeystroke(['keystroke "c" using command down']);
+    if (process.platform === "darwin") return this._macFocusKeystroke([macCommandKey("c")]);
     const ps = this._ensurePsShell();
     if (!ps) return false;
     return this._psSend(
@@ -564,7 +572,7 @@ class ClipboardManager {
     return new Promise((resolve, reject) => {
       const pasteProcess = spawn("osascript", [
         "-e",
-        'tell application "System Events" to keystroke "v" using command down',
+        `tell application "System Events" to ${macCommandKey("v")}`,
       ]);
 
       let hasTimedOut = false;
