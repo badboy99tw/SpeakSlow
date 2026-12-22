@@ -1005,6 +1005,9 @@ const SettingsPage = () => {
                     <option value="standard">{t('settings.asrProfileStandard')}</option>
                     <option value="fast">{t('settings.asrProfileFast')}</option>
                     <option value="whisper-turbo">{t('settings.asrProfileWhisper')}</option>
+                    {window.electronAPI?.platform === 'darwin' && (
+                      <option value="whisper-turbo-gpu">{t('settings.asrProfileWhisperGpu')}</option>
+                    )}
                   </select>
                 </div>
 

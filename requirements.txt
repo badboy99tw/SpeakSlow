@@ -6,3 +6,4 @@ numpy==2.3.5
 opencc==1.4.2
 edge-tts==7.3.1
 pyinstaller==6.22.3
+pywhispercpp==1.5.1; sys_platform == "darwin"

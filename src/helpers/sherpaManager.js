@@ -1051,6 +1051,7 @@ class SherpaManager {
         action: "transcribe",
         audio_path: tempAudioPath,
         options: options,
+        terms: this._terms(),
       });
 
       if (!result.success) {
@@ -1331,9 +1332,18 @@ class SherpaManager {
     return await this._sendServerCommand({ action: "get_emoji_map" });
   }
 
+  // The dictionary spellings help whisper.cpp to hear names correctly.
+  _terms() {
+    try {
+      return [...new Set((this.getTerms?.() || []).filter(Boolean))];
+    } catch {
+      return [];
+    }
+  }
+
   async precogStart(profile = "standard") {
     if (!this.serverReady) return { success: false, error: "服務器未就緒" };
-    return await this._sendServerCommand({ action: "precog_start", profile });
+    return await this._sendServerCommand({ action: "precog_start", profile, terms: this._terms() });
   }
 
   async precogFeed(audioB64) {

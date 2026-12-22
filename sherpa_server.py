@@ -252,6 +252,52 @@ def add_punctuation(text):
     return result
 
 
+
+class _WhisperCppStream:
+    def __init__(self):
+        from types import SimpleNamespace
+        self.samples = np.zeros(0, dtype=np.float32)
+        self.result = SimpleNamespace(text="", tokens=[], timestamps=[])
+
+    def accept_waveform(self, sample_rate, samples):
+        if sample_rate != 16000:
+            raise ValueError(f"whisper.cpp needs 16 kHz audio, not {sample_rate}")
+        self.samples = np.concatenate([self.samples, np.asarray(samples, dtype=np.float32)])
+
+
+class WhisperCppRecognizer:
+    """Whisper on the Mac GPU, with the same interface as the sherpa-onnx recognizer."""
+
+    def __init__(self, model_path, get_terms):
+        import threading
+        if not os.path.exists(model_path):
+            # Do not use a different model without the user's knowledge.
+            raise RuntimeError(f"Whisper Turbo 模型不存在: {model_path}")
+        from pywhispercpp.model import Model
+        self._model = Model(model_path, n_threads=4, print_progress=False, print_realtime=False)
+        self._get_terms = get_terms
+        self._lock = threading.Lock()  # One whisper.cpp context cannot decode in two threads.
+        # The first decode prepares the GPU. Do it now, not during the first recording.
+        warm = self.create_stream()
+        warm.accept_waveform(16000, np.zeros(16000, dtype=np.float32))
+        self.decode_stream(warm)
+
+    def create_stream(self):
+        return _WhisperCppStream()
+
+    def _prompt(self):
+        # Whisper reads only the last 224 tokens, so keep the list short.
+        terms = list(dict.fromkeys(str(t).strip() for t in self._get_terms() if str(t).strip()))[:40]
+        text = "以下是台灣繁體中文的口述"
+        return f"{text}，夾雜英文技術詞：{'、'.join(terms)}。" if terms else f"{text}。"
+
+    def decode_stream(self, stream):
+        with self._lock:
+            segments = self._model.transcribe(
+                stream.samples, language="zh", initial_prompt=self._prompt())
+        stream.result.text = "".join(s.text for s in segments).strip()
+
+
 class SherpaServer:
     def __init__(self, model_dir=None):
         self.recognizer = None  # 離線辨識器 (Paraformer)
@@ -269,7 +315,10 @@ class SherpaServer:
         # 串流會話管理
         self.streaming_sessions = {}  # session_id -> stream object
 
-        self.whisper_turbo = os.environ.get("SPEAKSLOW_ASR_MODEL") == "whisper-turbo"
+        asr_model = os.environ.get("SPEAKSLOW_ASR_MODEL", "")
+        self.whisper_turbo = asr_model in ("whisper-turbo", "whisper-turbo-gpu")
+        self.whisper_gpu = asr_model == "whisper-turbo-gpu"
+        self.terms = []  # Words from the dictionary. Only whisper.cpp can use them.
 
         # 熱詞設定
         self.hotwords_file = None  # 熱詞檔案路徑
@@ -517,8 +566,11 @@ class SherpaServer:
         return self._fast_recognizer
 
     def _build_whisper_turbo(self):
-        import sherpa_onnx
         wdir = os.path.join(os.environ.get("ELECTRON_USER_DATA", "."), "models", "whisper-turbo")
+        if self.whisper_gpu:
+            return WhisperCppRecognizer(
+                os.path.join(wdir, "ggml-large-v3-turbo-q5_0.bin"), lambda: self.terms)
+        import sherpa_onnx
         files = [os.path.join(wdir, f"turbo-{name}") for name in
                  ("encoder.int8.onnx", "decoder.int8.onnx", "tokens.txt")]
         missing = [f for f in files if not os.path.exists(f)]
@@ -1535,7 +1587,7 @@ class SherpaServer:
                 recognizer.decode_stream(stream)
                 # 依停頓自動分行（issue #17）：預設關閉，講話頓一下思考不會被自動斷成多行；
                 # 想要的人可在設定頁打開（auto_line_break，渲染端逐次用 options 帶入）。
-                if not use_whisper and options.get("auto_line_break", False):
+                if not use_whisper and not self.whisper_turbo and options.get("auto_line_break", False):
                     text = self._apply_pause_breaks(stream.result)
                 else:
                     text = (stream.result.text or "").strip()
@@ -1855,6 +1907,8 @@ class SherpaServer:
 
                 # 處理命令
                 action = command.get("action")
+                if isinstance(command.get("terms"), list):
+                    self.terms = command["terms"]
 
                 if action == "transcribe":
                     audio_path = command.get("audio_path")
