@@ -535,17 +535,17 @@ class ClipboardManager {
         }
 
         this.safeLog("✅ 权限已授予，尝试粘贴");
-        return await this.pasteMacOS(originalClipboard);
+        return await this.pasteMacOS(originalClipboard, keepDictation);
       } else {
         // Linux
-        return await this.pasteLinux(originalClipboard);
+        return await this.pasteLinux(originalClipboard, keepDictation);
       }
     } catch (error) {
       throw error;
     }
   }
 
-  async pasteMacOS(originalClipboard) {
+  async pasteMacOS(originalClipboard, keepDictation) {
     // 貼上前先把焦點還原到熱鍵觸發前的 app（否則會貼到本程式視窗）by webeasyplay PR #3
     if (this.previousMacForegroundApp) {
       const restoreResult = await this.restoreMacOSForegroundApp();
@@ -557,10 +557,10 @@ class ClipboardManager {
     }
 
     await new Promise((resolve) => setTimeout(resolve, 120));
-    return await this.sendMacOSPaste(originalClipboard);
+    return await this.sendMacOSPaste(originalClipboard, keepDictation);
   }
 
-  async sendMacOSPaste(originalClipboard) {
+  async sendMacOSPaste(originalClipboard, keepDictation) {
     return new Promise((resolve, reject) => {
       const pasteProcess = spawn("osascript", [
         "-e",
@@ -642,7 +642,7 @@ class ClipboardManager {
     });
   }
 
-  async pasteLinux(originalClipboard) {
+  async pasteLinux(originalClipboard, keepDictation) {
     return new Promise((resolve, reject) => {
       const pasteProcess = spawn("xdotool", ["key", "ctrl+v"]);
 
