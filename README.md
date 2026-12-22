@@ -1,3 +1,5 @@
+> **這是個人版 fork**（Apple silicon Mac：Whisper Turbo GPU、自動補標點、Fn 鍵）。安裝方式見 [AGENTS.md](AGENTS.md)，或直接跟你的 agent 說：「照 https://github.com/badboy99tw/SpeakSlow 的 AGENTS.md 幫我裝好」。
+
 <div align="center">
 
 <br/>

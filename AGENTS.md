@@ -1,5 +1,33 @@
 # AGENTS.md
 
+## 在新的 Mac 上安裝（給 agent）
+
+這是 [Jeffrey0117/SpeakSlow](https://github.com/Jeffrey0117/SpeakSlow) 的個人版 fork，多了 Whisper Turbo（GPU）、自動補標點、Fn 鍵等功能。使用者說「幫我裝這個」時，照下面做，不要下載原作者的安裝檔。
+
+**1. 確認環境**：Apple silicon Mac、Xcode Command Line Tools、Node.js 22 以上、`uv`、12 GB 以上可用空間。缺的先徵求使用者同意再裝。
+
+**2. 執行安裝**（下載約 3 GB，請用背景執行，並保留輸出）：
+
+```bash
+git clone https://github.com/badboy99tw/SpeakSlow.git && cd SpeakSlow
+./scripts/setup-mac.sh
+```
+
+腳本會下載模型、打包、裝到 `/Applications/SpeakSlow.app`，第一次安裝時會設好 Whisper Turbo（GPU）、Fn、補標點與中英文空格。重跑是安全的：已有的模型會跳過，舊的 app 會移到垃圾桶，既有設定和字典不會動。只想打包不安裝，加 `--build-only`。
+
+**3. 請使用者自己做**（agent 不能代按）：
+
+- 系統設定 → 隱私權與安全性 → **麥克風**、**輔助使用**：允許 SpeakSlow。沒開輔助使用，Fn 和自動貼上都不會動。
+- 系統設定 → 鍵盤 → 「按下 🌐 鍵時」：改成「不執行任何動作」。
+
+**4. 確認成功**：`~/Library/Application Support/speakslow/logs/app.log` 最後一次啟動出現 `模型已初始化`（約 10–40 秒），再請使用者按 Fn 講一句、再按一次 Fn，看文字有沒有貼上。
+
+**搬移個人資料（選用）**：字典、設定和歷史紀錄都在 `~/Library/Application Support/聲聲慢/transcriptions.db`，不在這個 repo。要沿用就在兩台都關閉 SpeakSlow 後複製這個檔案。裡面是私人內容，不要 commit，也不要上傳。
+
+**開發**：改完跑 `npm test` 和 `.venv/bin/python test/test_backend_text.py`，再重跑安裝腳本。
+
+> 以下是原專案留下的舊說明，部分內容（例如 FunASR 伺服器、嵌入式 Python）已經過時，和上面衝突時以上面為準。
+
 此文件为在此代码库中工作的AI助手提供指导。
 
 ## 项目管理
