@@ -218,6 +218,7 @@ module.exports = function register(ctx) {
             return;
           }
           ctx.logger.info('TypeLess: 觸發開始錄音');
+          ctx.aiProcessor?.warmUp(); // Not awaited: the recording must start immediately.
           // 先儲存當前前景視窗
           try {
             const result = ctx.clipboardManager.saveForegroundWindow();

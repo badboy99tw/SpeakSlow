@@ -4,6 +4,17 @@
  * Prompt 內容見 aiPrompts.js。
  */
 const { buildPrompts } = require("./aiPrompts");
+const { buildDictationMessages } = require("./dictationPrompt");
+
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+function isLocalUrl(value) {
+  try {
+    return LOCAL_HOSTS.has(new URL(value).hostname);
+  } catch {
+    return false;
+  }
+}
 
 class AITextProcessor {
   constructor(databaseManager, logger = console) {
@@ -24,6 +35,34 @@ class AITextProcessor {
     }
     t = t.replace(/^```[a-zA-Z]*\s*\n?/, '').replace(/\n?```\s*$/, '').trim();
     return t;
+  }
+
+  // The dictionary is the one place to edit terms. Its replacements are the glossary.
+  _glossary() {
+    try {
+      return this.databaseManager.getEnabledDictionaryEntries().map((entry) => entry.replacement);
+    } catch {
+      return [];
+    }
+  }
+
+  // Load the local Ollama model while the user speaks. A failure has no effect on the recording.
+  async warmUp() {
+    try {
+      if (!(await this.databaseManager.getSetting('enable_ai_optimization', false))) return false;
+      const baseUrl = await this.databaseManager.getSetting('ai_base_url');
+      const model = await this.databaseManager.getSetting('ai_model');
+      if (!model || !isLocalUrl(baseUrl)) return false;
+      const response = await fetch(new URL('/api/generate', baseUrl), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model, keep_alive: '30m' }),
+        signal: AbortSignal.timeout(30000)
+      });
+      return response.ok;
+    } catch {
+      return false;
+    }
   }
 
   // AI文本处理方法（customPrompt 不為空時直接用它當 user 訊息，供操作模式 freeform 用）
@@ -52,9 +91,10 @@ class AITextProcessor {
 
       // baseUrl 和 model 已在函數開頭定義（支援環境變數 fallback）
 
-      const requestData = {
-        model: model,
-        messages: [
+      const isDictation = !customPrompt && mode === 'optimize' && isLocalUrl(baseUrl);
+      const messages = isDictation
+        ? buildDictationMessages(text, this._glossary())
+        : [
           {
             role: 'system',
             content: '你是一個文字處理引擎。你的唯一輸出就是「處理後的最終文字本身」。絕對禁止任何前言、說明、解釋、標題、引號或 markdown 代碼框（```）。不要說「以下是」「優化後的文本」「根據核心原則」這類話，直接給結果。'
@@ -63,8 +103,12 @@ class AITextProcessor {
             role: 'user',
             content: customPrompt || prompts[mode] || prompts.optimize
           }
-        ],
-        temperature: 0.3,
+        ];
+
+      const requestData = {
+        model: model,
+        messages,
+        temperature: isDictation ? 0 : 0.3,
         max_tokens: 2000,
         stream: false
       };
